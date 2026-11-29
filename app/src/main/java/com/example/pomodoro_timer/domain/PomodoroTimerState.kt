@@ -14,7 +14,6 @@ enum class TimerStatus {
 /**
  * 포모도로 타이머의 전체 상태 스냅샷을 담는 데이터 클래스입니다.
  */
-
 data class PomodoroTimerState( // data class 는 데이터를 담는 상자로 copy(...) 기능을 기본 제공해서 나중에 "나머지는 그대로 두고 남은 시간만 바꾼 새 상태"를 쉽게 만들 수 있습니다.
     val phase: PomodoroPhase = PomodoroPhase.FOCUS,
     val status: TimerStatus = TimerStatus.IDLE,
