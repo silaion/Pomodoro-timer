@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/rootContainer"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <!-- 1. 현재 세션 표시 배치 (집중 시간 / 짧은 휴식 / 긴 휴식) -->
+    <TextView
+        android:id="@+id/tvPhase"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/phase_focus"
+        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+        android:textStyle="bold" />
+
+    <!-- 2. 완료한 집중 세션 횟수 표시 -->
+    <TextView
+        android:id="@+id/tvCompletedCycles"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="14sp"
+        tools:text="완료된 집중: 0회" />
+
+    <!-- 3. 원형 진행률 바 + 가운데 큰 남은 시간 숫자 (FrameLayout으로 겹쳐 배치) -->
+    <FrameLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="36dp"
+        android:layout_marginBottom="36dp">
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/progressTimer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:max="1000"
+            android:progress="1000"
+            app:indicatorSize="260dp"
+            app:trackCornerRadius="6dp"
+            app:trackThickness="12dp" />
+
+        <TextView
+            android:id="@+id/tvRemainingTime"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:fontFamily="monospace"
+            android:text="@string/default_timer_text"
+            android:textSize="52sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+
+    <!-- 4. 메인 버튼 (시작 / 일시정지 /재개) -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnStartPause"
+        android:layout_width="220dp"
+        android:layout_height="56dp"
+        android:text="@string/action_start"
+        android:textSize="16sp" />
+
+    <!-- 5. 보조 버튼 가로 배치 (초기화 / 건너뛰기) -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnReset"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:text="@string/action_reset" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSkip"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/action_skip" />
+    </LinearLayout>
+</LinearLayout>

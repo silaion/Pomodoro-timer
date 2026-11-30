@@ -13,4 +13,14 @@
     <string name="notification_timer_running">%1$s 남음</string> <!-- %1$a는 코드에서 "23:59" 같은 글자를 끼워 넣을 자리 표시자 -->
     <string name="notification_timer_paused">일시정지됨 (%1$s)</string>
     <string name="notification_timer_idle">시작 대기 중 (%1$s)</string>
+
+    <!-- 메인 화면 UI -->
+    <string name="action_start">시작</string>
+    <string name="action_resume">재개</string>
+    <string name="action_pause">일시정지</string>
+    <string name="action_reset">초기화</string>
+    <string name="action_skip">건너뛰기</string>
+    <string name="completed_cycles_format">완료한 집중: %1$d회</string>
+    <string name="default_timer_text">25:00</string>
+    <string name="permission_notification_rationale">백그라운드에서 타이머 진행 상태를 표시하려면 알림 권한이 필요합니다.</string>
 </resources>
