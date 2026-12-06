@@ -19,12 +19,44 @@
 
 ### 컴포넌트 간 통신 3요소 (`Intent`, `IBinder`, `override`)
 - **`Intent` (요청 편지 봉투):** 서로 남남인 4대 컴포넌트끼리 *"누구에게, 무슨 작업을 시키고 싶다"*는 메시지를 실어 나르는 우편물입니다. (예: `ACTION_START`)
+  - **명시적 Intent 작성법:** `Intent(this, PomodoroTimerService::class.java)`
+    - 첫 번째 값 `this` (`Context`): **"지금 요청을 보내는 출발지"** (현재 `MainActivity` 자신)
+    - 두 번째 값 `PomodoroTimerService::class.java`: **"도착지(대상 컴포넌트)의 클래스 설계도"** (`::class.java`는 코틀린 클래스를 안드로이드 시스템(Java 기반)이 이해할 수 있는 Java `Class` 정보로 꺼내주는 문법)
 - **`IBinder` (통신 케이블 플러그):** `Activity`(화면)가 `Service`(일꾼)와 직접 연결(Bind)해서 함수를 부르고 싶을 때, 서비스가 바깥으로 건네주는 접속 단자 규격입니다.
+- **`bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)` (서비스에 통신선 꽂기):**
+  - 1번째 인자 `intent`: 어느 서비스(`PomodoroTimerService`)에 연결할지 적힌 목적지 봉투
+  - 2번째 인자 `serviceConnection`: 연결이 성공(`onServiceConnected`)하거나 끊겼을 때(`onServiceDisconnected`) 결과를 돌려받을 콜백(수신기)
+  - 3번째 인자 `Context.BIND_AUTO_CREATE`: 연결하려는 시점에 서비스가 아직 실행 전이라면 **안드로이드가 자동으로 서비스를 생성해 달라**는 옵션 플래그
+  - *(주의: `bindService`는 비동기로 동작하므로, 실제 서비스 객체는 바로 반환되지 않고 연결 완료 후 `onServiceConnected()` 콜백을 통해 전달됩니다.)*
 - **`override` (부모 규칙 재정의):** 안드로이드 기본 `Service`가 정해둔 기본 동작(예: `onBind`가 기본적으로 `null`을 반환)을 *"내가 만든 전용 플러그(`binder`)를 돌려주도록 덮어쓰겠다!"*고 선언하는 키워드입니다.
 
 ---
 
-## 2. ⭐⭐⭐⭐⭐ `val` 우선 원칙과 자료형 생략 (타입 추론)
+## 2. ⭐⭐⭐⭐⭐ `super.onStart()` — `onStart()` 안에서 `onStart()`를 또 부르는 이유
+
+```kotlin
+class MainActivity : AppCompatActivity() {
+    override fun onStart() {
+        super.onStart() // 👈 자기 자신을 부르는 무한 반복이 아니라, 부모 클래스의 onStart() 호출!
+        // 여기에 내가 추가하고 싶은 작업(서비스 연결 등) 작성
+    }
+}
+```
+
+### 핵심 원리: 자기 자신(`this`)이 아니라 부모(`super`)를 부르는 것!
+- **무한 반복(재귀 호출)이 아닙니다!** 앞에 **`super.`**가 붙어 있기 때문입니다.
+- `MainActivity`는 안드로이드가 미리 만들어 둔 부모 클래스 **`AppCompatActivity`**를 상속받습니다.
+- **`super`**는 바로 그 **부모 클래스(`AppCompatActivity`)**를 가리키는 키워드입니다.
+- 만약 `super.` 없이 그냥 `onStart()`만 쓰면 자기 자신을 끝없이 부르다 앱이 터지지만(`StackOverflowError`), **`super.onStart()`**는 *"부모인 `AppCompatActivity`가 원래 해오던 기본 준비 작업을 먼저 실행해 줘!"*라는 뜻입니다.
+
+### 왜 생략하면 안 될까요? (안드로이드 생명주기 필수 규칙)
+- 안드로이드의 `onCreate`, `onStart`, `onStop`, `onDestroy` 같은 생명주기(Lifecycle) 함수 내부에는 부모 클래스가 처리해야 하는 **중요한 시스템 작업**(화면 상태 복구, Fragment 관리, `lifecycleScope` 상태 갱신 등)이 들어 있습니다.
+- 그래서 안드로이드에서는 `super.onStart()`를 호출하지 않으면 아예 실행 시 **`SuperNotCalledException` 에러를 내며 앱을 강제 종료**시킵니다.
+- **비유:** 프랜차이즈 카페 지점장(`MainActivity`)이 오픈 준비(`onStart`)를 할 때, **"본사 표준 오픈 매뉴얼(`super.onStart()`)을 먼저 다 수행한 뒤, 우리 지점만의 추가 작업(타이머 서비스 연결)을 이어서 하는 것"**과 같습니다.
+
+---
+
+## 3. ⭐⭐⭐⭐⭐ `val` 우선 원칙과 자료형 생략 (타입 추론)
 
 ### ① 자료형을 안 써도 되는 이유: 타입 추론 (Type Inference)
 코틀린 컴파일러가 **오른쪽에 들어가는 값을 보고 변수의 자료형을 100% 자동으로 결정**해 줍니다.
@@ -46,7 +78,28 @@ val count = 10                       // 자동으로 Int
 
 ---
 
-## 3. ⭐⭐⭐⭐⭐ `_` (백킹 프로퍼티) 관례와 예전 `private` + `Getter` 방식의 차이
+## 4. ⭐⭐⭐⭐⭐ Null 안전성과 안전 호출 연산자 (`?` 와 `?.`)
+
+```kotlin
+private var timerService: PomodoroTimerService? = null
+
+val currentStatus = timerService?.timerState?.value?.status
+timerService?.pauseTimer()
+```
+
+### ① 타입 뒤의 `?` (Nullable 타입)
+- 코틀린에서는 기본적으로 변수에 `null`(빈 값)을 넣을 수 없습니다.
+- 서비스 연결(`bindService`)은 비동기라서 연결이 완료되기 전에는 `timerService`가 잠시 비어(`null`) 있을 수 있습니다. 그래서 타입 뒤에 `?`를 붙여 *"이 변수는 비어 있을 수도 있어"*라고 허용해 준 것입니다.
+
+### ② 점 앞의 `?.` (안전 호출 연산자, Safe Call)
+- **`A?.B`**의 뜻: **"만약 `A`가 `null`이 아니면 `B`를 꺼내거나 실행하고, 만약 `null`이면 앱을 튕기지 말고 그 자리에서 `null`을 돌려주고 멈춰라!"**
+- `timerService?.timerState?.value?.status`처럼 여러 번 이어지면(체이닝), **도중에 어느 하나라도 `null`인 순간 즉시 안전하게 `null`이 반환**되므로 `NullPointerException`(앱 강제 종료)이 절대 나지 않습니다.
+  - 참고: `timerState`와 `value`는 실제로 `null`이 아니지만, 앞의 `timerService?`가 `null`이 될 수 있는 순간 뒤의 연결 결과도 `null`이 될 수 있으므로 코틀린 문법상 계속 `?.`로 이어주거나, 안드로이드 스튜디오 자동 완성 시 한 번에 `?.`가 붙게 됩니다.
+- `if (currentStatus == TimerStatus.RUNNING)`에서 `currentStatus`가 `null`이면 조건이 거짓(`false`)이 되므로, 안전하게 `else` 쪽으로 흘러가 `requestPermissionAndStartTimer()`가 실행됩니다.
+
+---
+
+## 5. ⭐⭐⭐⭐⭐ `_` (백킹 프로퍼티) 관례와 예전 `private` + `Getter` 방식의 차이
 
 ```kotlin
 // 1. 내부 전용 비밀 변수 (수정 가능: Mutable)
@@ -69,7 +122,26 @@ val timerState: StateFlow<PomodoroTimerState> = _timerState.asStateFlow()
 
 ---
 
-## 4. ⭐⭐⭐⭐ 코루틴 `timerJob?.cancel()`의 이유와 데이터 안전성
+## 6. ⭐⭐⭐⭐⭐ 안드로이드 화면 단위 완전 정복 (`dp`, `sp`, `px` 등)
+
+스마트폰은 기기마다 화면 크기(인치)와 화소 밀도(DPI)가 제각각이므로, 모든 기기에서 비슷한 물리적 크기로 보이도록 특수 단위를 사용합니다.
+
+### 안드로이드 주요 단위 비교
+
+| 단위 | 풀네임 | 주 사용처 | 사용자 글꼴 크기 설정 반영 여부 |
+|---|---|---|---|
+| **`dp` (또는 `dip`)** | Density-independent Pixels (밀도 독립 픽셀) | **버튼 크기, 여백(`padding`, `margin`), 뷰의 너비/높이** | ❌ 안 함 (일정한 물리 크기 유지) |
+| **`sp`** | Scale-independent Pixels (배율 독립 픽셀) | **글자 크기(`textSize`) 전용** | ⭕ **반영함 (접근성 필수 지원)** |
+| **`px`** | Pixels (물리 픽셀) | 거의 사용 안 함 (특수 그래픽/선 긋기) | ❌ 화면 해상도에 따라 크기 널뛰기 발생 |
+
+### 핵심 원칙 (황금률)
+1. **버튼, 여백, 상자 크기**는 무조건 **`dp`**를 쓴다! (`padding="24dp"`, `layout_width="220dp"`)
+2. **글자 크기(`textSize`)**는 무조건 **`sp`**를 쓴다! (`textSize="16sp"`, `textSize="52sp"`)
+3. `px`은 기기마다 버튼이 좁쌀만 해지거나 거대해지므로 XML 레이아웃에서 절대 직접 쓰지 않는다!
+
+---
+
+## 7. ⭐⭐⭐⭐ 코루틴 `timerJob?.cancel()`의 이유와 데이터 안전성
 
 ```kotlin
 timerJob?.cancel()
@@ -86,7 +158,7 @@ timerJob = serviceScope.launch { ... }
 
 ---
 
-## 5. ⭐⭐⭐⭐ 한정된 `this` 문법 (`this@PomodoroTimerService`)과 `inner class`
+## 8. ⭐⭐⭐⭐ 한정된 `this` 문법 (`this@PomodoroTimerService`)과 `inner class`
 
 ```kotlin
 class PomodoroTimerService : Service() {
@@ -102,7 +174,7 @@ class PomodoroTimerService : Service() {
 
 ---
 
-## 6. ⭐⭐⭐⭐ 안드로이드 버전 분기 (`Build.VERSION.SDK_INT`)
+## 9. ⭐⭐⭐⭐ 안드로이드 버전 분기 (`Build.VERSION.SDK_INT`)
 
 ```kotlin
 val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -117,7 +189,7 @@ val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPS
 
 ---
 
-## 7. ⭐⭐⭐ `.coerceAtLeast(0L)`와 실시간 남은 시간 재계산
+## 10. ⭐⭐⭐ `.coerceAtLeast(0L)`와 실시간 남은 시간 재계산
 
 ```kotlin
 val pausedRemaining = (targetEndTimeMillis - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
@@ -127,7 +199,7 @@ val pausedRemaining = (targetEndTimeMillis - SystemClock.elapsedRealtime()).coer
 
 ---
 
-## 8. ⭐⭐⭐ 문자열 포맷팅 기호 (`%1$d`, `%1$s`)의 의미와 사용 이유
+## 11. ⭐⭐⭐ 문자열 포맷팅 기호 (`%1$d`, `%1$s`)의 의미와 사용 이유
 
 ```xml
 <string name="completed_cycles_format">완료한 집중: %1$d회</string>
@@ -153,24 +225,3 @@ getString(R.string.completed_cycles_format, state.completedFocusCount)
    - 영어: `"Completed 3 cycles"` (`%1$d`가 중간)
    - `%1$d`처럼 번호가 붙어 있으면 각 나라의 언어 파일(`values-en/strings.xml` 등)에서 개발자 코드를 손대지 않고도 숫자의 위치를 자유롭게 바꿀 수 있습니다.
 2. **화면과 데이터의 분리:** 문장의 틀은 `strings.xml`에 모아두고, 코드에서는 순수한 데이터 숫자만 주입하므로 유지보수가 아주 쉬워집니다.
-
----
-
-## 9. ⭐⭐⭐⭐⭐ 안드로이드 화면 단위 완전 정복 (`dp`, `sp`, `px` 등)
-
-스마트폰은 기기마다 화면 크기(인치)와 화소 밀도(DPI)가 제각각이므로, 모든 기기에서 비슷한 물리적 크기로 보이도록 특수 단위를 사용합니다.
-
-### 안드로이드 주요 단위 비교
-
-| 단위 | 풀네임 | 주 사용처 | 사용자 글꼴 크기 설정 반영 여부 |
-|---|---|---|---|
-| **`dp` (또는 `dip`)** | Density-independent Pixels (밀도 독립 픽셀) | **버튼 크기, 여백(`padding`, `margin`), 뷰의 너비/높이** | ❌ 안 함 (일정한 물리 크기 유지) |
-| **`sp`** | Scale-independent Pixels (배율 독립 픽셀) | **글자 크기(`textSize`) 전용** | ⭕ **반영함 (접근성 필수 지원)** |
-| **`px`** | Pixels (물리 픽셀) | 거의 사용 안 함 (특수 그래픽/선 긋기) | ❌ 화면 해상도에 따라 크기 널뛰기 발생 |
-
-### 핵심 원칙 (황금률)
-1. **버튼, 여백, 상자 크기**는 무조건 **`dp`**를 쓴다! (`padding="24dp"`, `layout_width="220dp"`)
-2. **글자 크기(`textSize`)**는 무조건 **`sp`**를 쓴다! (`textSize="16sp"`, `textSize="52sp"`)
-3. `px`은 기기마다 버튼이 좁쌀만 해지거나 거대해지므로 XML 레이아웃에서 절대 직접 쓰지 않는다!
-
-
