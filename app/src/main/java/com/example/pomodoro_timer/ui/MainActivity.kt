@@ -24,7 +24,6 @@ import com.example.pomodoro_timer.service.PomodoroNotificationHelper
 import com.example.pomodoro_timer.service.PomodoroTimerService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.Timer
 
 /**
  * 포모도로 타이머의 메인 화면을 담당하는 액티비티입니다.

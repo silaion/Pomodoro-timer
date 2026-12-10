@@ -53,7 +53,7 @@
             android:layout_gravity="center"
             android:fontFamily="monospace"
             android:text="@string/default_timer_text"
-            android:textSize="52dp"
+            android:textSize="52sp"
             android:textStyle="bold" />
     </FrameLayout>
 
