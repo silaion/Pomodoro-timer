@@ -32,7 +32,36 @@
 
 ---
 
-## 2. ⭐⭐⭐⭐⭐ `super.onStart()` — `onStart()` 안에서 `onStart()`를 또 부르는 이유
+## 2. ⭐⭐⭐⭐⭐ `Context`란 무엇인가? (안드로이드의 만능 출입증 / 환경 정보)
+
+```kotlin
+class SettingsRepository(private val context: Context)
+class PomodoroNotificationHelper(private val context: Context)
+```
+
+### ① 한 줄 정의
+**`Context`는 "현재 앱이 안드로이드 운영체제(OS)와 소통하기 위해 반드시 보여줘야 하는 신분증이자 만능 출입증"**입니다.
+
+### ② 왜 일반 클래스(`SettingsRepository`)에 `Context`를 넘겨줘야 할까?
+- `Activity`와 `Service`는 안드로이드가 직접 만든 4대 컴포넌트라서 **태어날 때부터 `Context`를 상속**받아 갖고 있습니다. (그래서 `MainActivity` 안에서는 `this` 자체가 `Context`입니다!)
+- 반면 `SettingsRepository`나 `PomodoroNotificationHelper`는 우리가 만든 **일반 Kotlin 클래스**라서 스스로는 안드로이드 시스템(내부 저장소, 알림 매니저, `strings.xml` 등)에 접근할 권한이 없습니다.
+- 그래서 외부(`MainActivity`나 `PomodoroTimerService`)에서 **`Context` 출입증을 빌려와서** 아래 같은 시스템 기능을 사용합니다:
+  - 내부 저장소 파일 열기 (`DataStore`, `Room` DB)
+  - 리소스 불러오기 (`context.getString(R.string.phase_focus)`)
+  - 시스템 서비스 얻기 (`context.getSystemService(NotificationManager::class.java)`)
+  - 화면 띄우기 / 토스트 메시지 / 서비스 시작 (`Intent(context, ...)`)
+
+### ③ 자주 쓰는 `Context`의 두 종류 (메모리 누수 주의!)
+| 종류 | 수명 | 주 사용처 |
+|---|---|---|
+| **Activity Context** (`this` in Activity) | 해당 **화면이 닫히면 소멸** | 다이얼로그 띄우기, 화면 테마 적용 등 UI 작업 |
+| **Application Context** (`context.applicationContext`) | **앱이 완전히 꺼질 때까지 생존** | `SettingsRepository`, `DataStore`, `Room` DB 등 오래 살아남는 저장소/싱글톤 객체 |
+
+> 💡 **실무 핵심 팁:** 저장소(`SettingsRepository`)처럼 오래 유지되는 클래스에 `Activity` 자체를 저장해 두면 화면이 닫혀도 메모리가 해제되지 않는 **메모리 누수(Memory Leak)**가 생길 수 있으므로, 생성할 때 `applicationContext`를 넘겨주거나 내부에서 `context.applicationContext`를 쓰는 습관이 가장 안전합니다!
+
+---
+
+## 3. ⭐⭐⭐⭐⭐ `super.onStart()` — `onStart()` 안에서 `onStart()`를 또 부르는 이유
 
 ```kotlin
 class MainActivity : AppCompatActivity() {
@@ -56,7 +85,7 @@ class MainActivity : AppCompatActivity() {
 
 ---
 
-## 3. ⭐⭐⭐⭐⭐ `val` 우선 원칙과 자료형 생략 (타입 추론)
+## 4. ⭐⭐⭐⭐⭐ `val` 우선 원칙과 자료형 생략 (타입 추론)
 
 ### ① 자료형을 안 써도 되는 이유: 타입 추론 (Type Inference)
 코틀린 컴파일러가 **오른쪽에 들어가는 값을 보고 변수의 자료형을 100% 자동으로 결정**해 줍니다.
@@ -78,7 +107,7 @@ val count = 10                       // 자동으로 Int
 
 ---
 
-## 4. ⭐⭐⭐⭐⭐ Null 안전성과 안전 호출 연산자 (`?` 와 `?.`)
+## 5. ⭐⭐⭐⭐⭐ Null 안전성과 안전 호출 연산자 (`?` 와 `?.`)
 
 ```kotlin
 private var timerService: PomodoroTimerService? = null
@@ -99,7 +128,7 @@ timerService?.pauseTimer()
 
 ---
 
-## 5. ⭐⭐⭐⭐⭐ `_` (백킹 프로퍼티) 관례와 예전 `private` + `Getter` 방식의 차이
+## 6. ⭐⭐⭐⭐⭐ `_` (백킹 프로퍼티) 관례와 예전 `private` + `Getter` 방식의 차이
 
 ```kotlin
 // 1. 내부 전용 비밀 변수 (수정 가능: Mutable)
@@ -122,7 +151,7 @@ val timerState: StateFlow<PomodoroTimerState> = _timerState.asStateFlow()
 
 ---
 
-## 6. ⭐⭐⭐⭐⭐ 안드로이드 화면 단위 완전 정복 (`dp`, `sp`, `px` 등)
+## 7. ⭐⭐⭐⭐⭐ 안드로이드 화면 단위 완전 정복 (`dp`, `sp`, `px` 등)
 
 스마트폰은 기기마다 화면 크기(인치)와 화소 밀도(DPI)가 제각각이므로, 모든 기기에서 비슷한 물리적 크기로 보이도록 특수 단위를 사용합니다.
 
@@ -141,7 +170,7 @@ val timerState: StateFlow<PomodoroTimerState> = _timerState.asStateFlow()
 
 ---
 
-## 7. ⭐⭐⭐⭐ 코루틴 `timerJob?.cancel()`의 이유와 데이터 안전성
+## 8. ⭐⭐⭐⭐ 코루틴 `timerJob?.cancel()`의 이유와 데이터 안전성
 
 ```kotlin
 timerJob?.cancel()
@@ -158,7 +187,7 @@ timerJob = serviceScope.launch { ... }
 
 ---
 
-## 8. ⭐⭐⭐⭐ 한정된 `this` 문법 (`this@PomodoroTimerService`)과 `inner class`
+## 9. ⭐⭐⭐⭐ 한정된 `this` 문법 (`this@PomodoroTimerService`)과 `inner class`
 
 ```kotlin
 class PomodoroTimerService : Service() {
@@ -174,7 +203,7 @@ class PomodoroTimerService : Service() {
 
 ---
 
-## 9. ⭐⭐⭐⭐ 안드로이드 버전 분기 (`Build.VERSION.SDK_INT`)
+## 10. ⭐⭐⭐⭐ 안드로이드 버전 분기 (`Build.VERSION.SDK_INT`)
 
 ```kotlin
 val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -189,7 +218,7 @@ val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPS
 
 ---
 
-## 10. ⭐⭐⭐ `.coerceAtLeast(0L)`와 실시간 남은 시간 재계산
+## 11. ⭐⭐⭐ `.coerceAtLeast(0L)`와 실시간 남은 시간 재계산
 
 ```kotlin
 val pausedRemaining = (targetEndTimeMillis - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
@@ -199,7 +228,7 @@ val pausedRemaining = (targetEndTimeMillis - SystemClock.elapsedRealtime()).coer
 
 ---
 
-## 11. ⭐⭐⭐ 문자열 포맷팅 기호 (`%1$d`, `%1$s`)의 의미와 사용 이유
+## 12. ⭐⭐⭐ 문자열 포맷팅 기호 (`%1$d`, `%1$s`)의 의미와 사용 이유
 
 ```xml
 <string name="completed_cycles_format">완료한 집중: %1$d회</string>
