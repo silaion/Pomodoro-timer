@@ -1,6 +1,10 @@
 package com.example.pomodoro_timer.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.map
 
@@ -32,7 +36,19 @@ class SettingsRepository(private val context: Context) {
      */
     suspend fun updateSettings(settings: PomodoroSettings) {
         context.settingsDataStore.edit { preferences ->
-
+            preferences[KEY_FOCUS_MINUTES] = settings.focusMinutes
+            preferences[KEY_SHORT_BREAK_MINUTES] = settings.shortBreakMinutes
+            preferences[KEY_LONG_BREAK_MINUTES] = settings.longBreakMinutes
+            preferences[KEY_CYCLES_BEFORE_LONG_BREAK] = settings.cyclesBeforeLongBreak
+            preferences[KEY_AUTO_START] = settings.autoStartNextSession
         }
+    }
+
+    companion object {
+        private val KEY_FOCUS_MINUTES = longPreferencesKey("focus_minutes")
+        private val KEY_SHORT_BREAK_MINUTES = longPreferencesKey("short_break_minutes")
+        private val KEY_LONG_BREAK_MINUTES = longPreferencesKey("long_break_minutes")
+        private val KEY_CYCLES_BEFORE_LONG_BREAK = intPreferencesKey("cycles_before_long_break")
+        private val KEY_AUTO_START = booleanPreferencesKey("auto_start_next_session")
     }
 }
