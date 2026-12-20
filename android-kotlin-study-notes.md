@@ -51,13 +51,18 @@ class PomodoroNotificationHelper(private val context: Context)
   - 시스템 서비스 얻기 (`context.getSystemService(NotificationManager::class.java)`)
   - 화면 띄우기 / 토스트 메시지 / 서비스 시작 (`Intent(context, ...)`)
 
-### ③ 자주 쓰는 `Context`의 두 종류 (메모리 누수 주의!)
-| 종류 | 수명 | 주 사용처 |
-|---|---|---|
-| **Activity Context** (`this` in Activity) | 해당 **화면이 닫히면 소멸** | 다이얼로그 띄우기, 화면 테마 적용 등 UI 작업 |
-| **Application Context** (`context.applicationContext`) | **앱이 완전히 꺼질 때까지 생존** | `SettingsRepository`, `DataStore`, `Room` DB 등 오래 살아남는 저장소/싱글톤 객체 |
+### ③ `applicationContext` vs `this` (Activity / Service Context)
+같은 `Context`라도 **"누구의 수명을 따라가느냐"**에 따라 크게 2가지로 나뉩니다.
 
-> 💡 **실무 핵심 팁:** 저장소(`SettingsRepository`)처럼 오래 유지되는 클래스에 `Activity` 자체를 저장해 두면 화면이 닫혀도 메모리가 해제되지 않는 **메모리 누수(Memory Leak)**가 생길 수 있으므로, 생성할 때 `applicationContext`를 넘겨주거나 내부에서 `context.applicationContext`를 쓰는 습관이 가장 안전합니다!
+| 종류 | 비유 | 수명 | 주 사용처 |
+|---|---|---|---|
+| **컴포넌트 Context** (`this` in Activity / Service) | **일회용 방문증** | 그 화면(`Activity`)이나 서비스(`Service`)가 닫히면 함께 소멸 | 다이얼로그 띄우기, 화면 테마/UI 그리기 |
+| **`applicationContext`** | **앱 전체 대표 신분증 (사원증)** | **앱 프로세스가 켜져 있는 동안 끝까지 딱 1개만 생존** | `SettingsRepository`, `DataStore`, `Room` DB 등 오래 쓰이거나 여러 곳에서 공유하는 저장소 |
+
+### ④ 왜 `SettingsRepository(applicationContext)`라고 넘길까?
+1. **메모리 누수(Memory Leak) 원천 차단:** 만약 `Activity`의 `this`(방문증)를 저장소에 넘겨두면, 사용자가 화면을 회전하거나 닫았는데도 저장소가 옛날 화면을 붙잡고 놓아주지 않아 메모리가 쌓이는 누수가 생길 수 있습니다. `applicationContext`는 앱 전체와 수명이 같아서 메모리 누수 걱정이 없습니다!
+2. **싱글톤 파일(`DataStore`) 일관성:** `SettingsRepository`는 `MainActivity`에서도 만들고 `PomodoroTimerService`에서도 만들게 됩니다. 어느 쪽에서 호출하든 `applicationContext`는 **항상 같은 앱 본체 1개**를 가리키므로, `"pomodoro_settings"` DataStore 파일을 안전하게 공유할 수 있습니다.
+3. **주의할 점:** 반대로 `applicationContext`에는 화면 테마(UI) 정보가 없기 때문에, 팝업(다이얼로그)을 띄울 때는 `applicationContext`가 아니라 반드시 Activity의 `this`를 써야 합니다!
 
 ---
 
@@ -170,18 +175,57 @@ val timerState: StateFlow<PomodoroTimerState> = _timerState.asStateFlow()
 
 ---
 
-## 8. ⭐⭐⭐⭐ 코루틴 `timerJob?.cancel()`의 이유와 데이터 안전성
+## 8. ⭐⭐⭐⭐⭐ 코루틴(Coroutine)이란 무엇인가? (`suspend`, `CoroutineScope`, `Dispatchers`, `SupervisorJob`)
 
+### ① 코루틴(Coroutine)의 정확한 정의
+- **어원:** **Co**(함께, 협력) + **Routine**(실행할 작업/함수)
+- **정의:** **"기다려야 하는 순간에 스레드(일꾼)를 붙잡고 멈춰 있지 않고, 잠시 일시 중단(`suspend`)했다가 준비가 되면 이어서 재개(`resume`)하는 초경량 비동기 작업 단위"**입니다.
+
+### ② 왜 안드로이드에서 코루틴이 필수일까? (스레드와의 차이)
+| 구분 | 전통적인 스레드 (`Thread`) | 코루틴 (`Coroutine`) |
+|---|---|---|
+| **무게 / 비용** | 운영체제(OS)가 직접 관리 → 많이 만들면 메모리 부족/느려짐 | **초경량 작업** → 스레드 1개 위에서 코루틴 수천 개도 가볍게 실행 가능 |
+| **대기 방식** | `Thread.sleep(500)` → 스레드 자체가 0.5초간 **완전히 멈춤(차단, Blocking)** | `delay(500)` → **일시 중단(Non-blocking)**하고 스레드를 양보 → 그동안 다른 일 처리 가능 |
+| **코드 가독성** | 콜백(Callback) 지옥이 생기기 쉬움 | 위에서 아래로 일반 코드처럼 직관적으로 작성 가능 |
+
+- **쉬운 비유 (카페 바리스타 ☕):**
+  - **스레드 방식 (`Thread.sleep`):** 바리스타 1명이 에스프레소가 추출되는 30초 동안 아무것도 안 하고 기계 앞에 멍하니 서서 기다림 (뒤 손님 주문 불가 → 앱 화면 프리징/ANR!)
+  - **코루틴 방식 (`suspend` / `delay`):** 바리스타가 추출 버튼을 누른 뒤 **잠시 중단(`suspend`)**하고 그 사이에 다른 손님 주문을 받다가, 추출이 끝나면 다시 돌아와 **이어서 마무리(`resume`)**함!
+
+### ③ 우리 앱에서 코루틴을 쓰는 핵심 키워드 3가지
+1. **`suspend fun`:** *"이 함수는 도중에 잠시 멈췄다가(일시 중단) 나중에 이어서 실행될 수 있다"*는 표식 (예: `SettingsRepository.updateSettings()`, `delay()`)
+2. **`launch { ... }`:** 새로운 코루틴을 하나 시작(출발)시키는 명령어
+3. **`CoroutineScope`:** 시작된 코루틴들을 한 울타리로 묶어, 화면/서비스가 끝날 때 한 번에 취소(`cancel()`)해 메모리 누수를 막는 관리 공간
+
+---
+
+### ④ `CoroutineScope(Dispatchers.Default + SupervisorJob())` 완전 분해
+```kotlin
+private val serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+```
+한마디로 **"백그라운드 일꾼(코루틴)들이 일할 전용 작업실을 하나 만들고, 작업 장소(`Dispatchers`)와 비상 안전 규칙(`SupervisorJob`)을 지정해 두는 코드"**입니다.
+
+| 조각 | 역할 | 쉬운 비유 |
+|---|---|---|
+| **`CoroutineScope(...)`** | 코루틴들의 **수명(시작~종료)을 한꺼번에 관리하는 울타리** | 일꾼들이 모여서 일하는 **사무실(작업실)** — 나중에 `serviceScope.cancel()` 한 줄로 안의 모든 일꾼을 한 번에 퇴근시킴 |
+| **`Dispatchers.Default`** | 코루틴이 **어느 스레드(일터)에서 실행될지** 결정 | **계산 전용 작업대** (화면이 버벅거리지 않게 메인 UI 스레드가 아닌 백그라운드 CPU 스레드에서 시간 계산 실행) |
+| **`SupervisorJob()`** | 자식 코루틴 중 하나에 에러가 났을 때 **다른 코루틴을 보호하는 안전장치** | **칸막이 안전벽** (일반 `Job()`은 직원 1명이 사고 내면 사무실 전체가 셧다운되지만, `SupervisorJob()`은 설정 구독이 실패해도 타이머 루프는 안 죽고 계속 돌아감) |
+| **`+` 연산자** | 숫자 덧셈이 아니라 **코루틴 설정 옵션들을 하나로 합치는 결합 기호** | "계산 작업대" + "칸막이 안전벽" 옵션을 합쳐서 작업실 생성 |
+
+> 💡 **참고: 안드로이드의 3대 `Dispatchers` (일터 종류)**
+> - `Dispatchers.Main`: 화면(UI) 그리기, 버튼 텍스트 변경 전용
+> - `Dispatchers.IO`: 파일 읽기/쓰기(`DataStore`, DB), 네트워크 통신 전용
+> - `Dispatchers.Default`: 타이머 계산, 정렬 등 CPU 연산 전용
+
+### ⑤ 왜 `timerJob?.cancel()`을 먼저 할까?
 ```kotlin
 timerJob?.cancel()
 timerJob = serviceScope.launch { ... }
 ```
-
-### ① 왜 `cancel()`을 먼저 할까?
 - **타이머 유령(중복 루프) 방지:** 일꾼 1호가 아직 퇴근하지 않은 상태에서 새 일꾼 2호를 출근시키면, 두 일꾼이 동시에 시간을 깎아 타이머가 2배속으로 줄어드는 버그가 생깁니다. 새 루프를 켜기 전에 옛날 작업(`timerJob`)을 확실히 꺼서 **"언제나 딱 1개의 타이머만 동작"**하도록 보장합니다.
 - **`?.` (안전 호출, Safe Call):** 처음 시작할 때는 `timerJob`이 `null`(비어있음)이므로, `null`일 때는 에러를 내지 않고 조용히 넘어가라는 안전장치입니다.
 
-### ② `cancel()`을 해도 데이터가 사라지지 않는 이유
+### ⑥ `cancel()`을 해도 데이터가 사라지지 않는 이유
 1. **데이터와 일꾼의 분리:** 핵심 데이터(`targetEndTimeMillis`, `_timerState`)는 `timerJob` 내부가 아니라 **`PomodoroTimerService` 클래스의 금고(멤버 변수)**에 따로 저장되어 있습니다. `timerJob`은 단지 0.5초마다 차이를 계산해 전광판을 갱신하는 **시계 초침(모터)**일 뿐이라, 모터를 교체해도 데이터는 1도 사라지지 않습니다.
 2. **이중 잠금:** `startTimer()` 맨 첫 줄의 `if (currentState.status == TimerStatus.RUNNING) return` 덕분에 이미 정상 작동 중인 루프는 아예 `cancel()`까지 내려가지도 않습니다.
 
@@ -218,7 +262,25 @@ val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPS
 
 ---
 
-## 11. ⭐⭐⭐ `.coerceAtLeast(0L)`와 실시간 남은 시간 재계산
+## 11. ⭐⭐⭐⭐ Gradle Sync (`Sync Now`)란 무엇인가?
+
+`gradle/libs.versions.toml`이나 `app/build.gradle.kts` 같은 빌드 설정 파일을 수정했을 때 Android Studio 상단에 뜨는 **`Sync Now`** 버튼입니다.
+
+### ① 한 줄 정의
+**"내가 방금 수정한 Gradle 설정(새 라이브러리, ViewBinding, SDK 버전 등)을 Android Studio 편집기와 실제 프로젝트에 반영(동기화)하는 버튼"**입니다.
+
+### ② `Sync Now`를 누르면 뒤에서 일어나는 일
+1. **라이브러리 다운로드:** `libs.versions.toml`과 `build.gradle.kts`에 새로 적은 라이브러리(예: `DataStore`)를 인터넷(Maven/Google 저장소)에서 자동으로 내려받습니다.
+2. **자동 완성 & 빨간 줄 해제:** Android Studio가 새 라이브러리의 클래스 목록을 읽고 색인(Index)해서, 코틀린 코드에서 `import`와 자동 완성이 되도록 연결합니다.
+3. **빌드 기능 코드 생성:** `viewBinding = true` 같은 옵션을 켰을 때 `ActivityMainBinding` 같은 자동 생성 클래스들을 준비합니다.
+
+### ③ 안 누르면 어떻게 되나요?
+- `build.gradle.kts`에 텍스트만 적어둔 상태라서, Android Studio 편집기가 새 라이브러리를 전혀 인식하지 못해 코드에 **빨간 줄(Unresolved reference)**이 계속 뜹니다.
+- **기억할 공식:** `build.gradle.kts`나 `libs.versions.toml`을 고쳤다 ➡️ **무조건 `Sync Now` 클릭!** (상단 코끼리 아이콘 `Sync Project with Gradle Files`를 눌러도 똑같습니다.)
+
+---
+
+## 12. ⭐⭐⭐ `.coerceAtLeast(0L)`와 실시간 남은 시간 재계산
 
 ```kotlin
 val pausedRemaining = (targetEndTimeMillis - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
@@ -228,7 +290,7 @@ val pausedRemaining = (targetEndTimeMillis - SystemClock.elapsedRealtime()).coer
 
 ---
 
-## 12. ⭐⭐⭐ 문자열 포맷팅 기호 (`%1$d`, `%1$s`)의 의미와 사용 이유
+## 13. ⭐⭐⭐ 문자열 포맷팅 기호 (`%1$d`, `%1$s`)의 의미와 사용 이유
 
 ```xml
 <string name="completed_cycles_format">완료한 집중: %1$d회</string>

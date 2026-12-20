@@ -8,12 +8,16 @@ import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
+import com.example.pomodoro_timer.data.PomodoroSettings
+import com.example.pomodoro_timer.data.SettingsRepository
 import com.example.pomodoro_timer.domain.PomodoroCycleManager
 import com.example.pomodoro_timer.domain.PomodoroTimerState
 import com.example.pomodoro_timer.domain.TimerStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,11 +30,13 @@ import kotlinx.coroutines.launch
  */
 class PomodoroTimerService : Service() {
     private val binder = LocalBinder()
-    private val cycleManager = PomodoroCycleManager()
+    private var cycleManager = PomodoroCycleManager()
     private lateinit var notificationHelper: PomodoroNotificationHelper
+    private lateinit var settingsRepository: SettingsRepository
+    private var currentSettings = PomodoroSettings()
 
     // 코루틴(백그라운드 비동기 작업) 관리용 스코프와 작업 핸들러
-    private val serviceScope = CoroutineScope(Dispatchers.Default + Job())
+    private val serviceScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var timerJob: Job? = null
 
     // UI와 알림이 실시간으로 관찰할 타이머 상태 (StateFlow)
@@ -48,6 +54,37 @@ class PomodoroTimerService : Service() {
         super.onCreate()
         notificationHelper = PomodoroNotificationHelper(this).apply {
             createNotificationChannel()
+        }
+
+        // 오래 유지되는 저장소이므로 메모리 누수 방지를 위해 applicationContext를 넘깁니다!
+        settingsRepository = SettingsRepository(applicationContext)
+        observeSettings()
+    }
+
+    /**
+     * DataStore 의 설정 변경ㅇ르 실시간으로 구독하여 cycleManageru와 대기 중 타이머에 반영합니다.
+     */
+    private fun observeSettings() {
+        serviceScope.launch {
+            settingsRepository.settingsFlow.collect { settings ->
+                currentSettings = settings
+                cycleManager = PomodoroCycleManager(
+                    focusMinutes = settings.focusMinutes,
+                    shortBreakMinutes = settings.shortBreakMinutes,
+                    longBreakMinutes = settings.longBreakMinutes,
+                    cyclesBeforeLongBreak = settings.cyclesBeforeLongBreak
+                )
+
+                // 타이머가 멈춰 있는 상태(IDML/FINISHED)라면 바뀐 시간을 화면에 즉시 반영합니다.
+                val currentState = _timerState.value
+                if (currentState.status == TimerStatus.IDLE || currentState.status == TimerStatus.FINISHED) {
+                    val updatedDuration = cycleManager.getDurationMillis(currentState.phase)
+                    _timerState.value = currentState.copy(
+                        remainingMillis = updatedDuration,
+                        totalMillis = updatedDuration
+                    )
+                }
+            }
         }
     }
 
@@ -145,12 +182,19 @@ class PomodoroTimerService : Service() {
 
     /**
      * 세션 종료 시 다음 세션으로 자동 전환합니다.
+     * 자동 시작 설정이 켜져 있으면 즉시 다음 세션을 시작합니다.
      */
     private fun onPhaseCompleted() {
         val nextState = cycleManager.moveToNextPhase(_timerState.value, isCompleted = true)
-        _timerState.value = nextState.copy(status = TimerStatus.FINISHED)
-        notificationHelper.updateNotification(_timerState.value)
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (currentSettings.autoStartNextSession) {
+            _timerState.value = nextState
+            startTimer()
+        } else {
+            val finishedState = nextState.copy(status = TimerStatus.FINISHED)
+            _timerState.value = finishedState
+            notificationHelper.updateNotification(finishedState)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
     }
 
     /**
@@ -174,7 +218,8 @@ class PomodoroTimerService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        timerJob?.cancel()
+        // 서비스가 종료될 때 타이머 루프와 설정 구독 코루틴을 모두 깔끔하게 정리합니다.
+        serviceScope.cancel()
     }
 
     companion object {
