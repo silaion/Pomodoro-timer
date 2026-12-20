@@ -49,3 +49,67 @@ com.example.pomodoro_timer
 ├── domain/      # 타이머 상태 머신(Idle, Running, Paused, Finished) 및 사이클 계산 로직
 └── data/        # 사용자 설정(DataStore) 및 세션 기록(Room) 저장소
 ```
+
+---
+
+# Pomodoro-timer 🍅 (日本語)
+
+ポモドーロ・テクニック（Pomodoro Technique）に基づいて設計されたネイティブ Android 時間管理アプリケーションです。  
+バックグラウンド環境や端末の省電力モード（Doze）下でも時間誤差なく安定して動作することを主な目標としています。
+
+---
+
+## 📌 主な機能
+
+### コア機能（MVP）
+- **標準ポモドーロサイクル:** 25分集中（Focus）→ 5分短い休憩（Short Break）を4回繰り返した後 → 15〜30分長い休憩（Long Break）へ自動／手動切替
+- **タイマー操作:** 開始、一時停止、リセット（停止）、現在のセッションをスキップ
+- **バックグラウンドでの正確なカウント:** `Foreground Service` と `SystemClock.elapsedRealtime()` に基づく時間計算により、バックグラウンド遷移時や画面消灯時でも誤差のないカウントダウンを保証
+- **通知およびフィードバック:** セッション終了時にヘッドアップ通知（Push Notification）、通知音、バイブレーションによるフィードバックを提供
+
+### 拡張・高度化機能（予定／進行中）
+- **ユーザーカスタマイズ:** 集中時間、短い／長い休憩時間、長い休憩までのサイクル数、次セッション自動開始オプション（`DataStore` による永続化）
+- **To-Do および統計機能:** タスク別の消費セッション記録および日次／週次の集中時間レポート表示
+
+---
+
+## 🛠 技術スタックおよびビルド環境
+
+### SDK・言語
+- **Language:** Kotlin / Java 11 (`JavaVersion.VERSION_11`)
+- **Min SDK:** 33（Android 13 / Tiramisu 以上）
+- **Target / Compile SDK:** 37
+
+### ビルドツール
+- **Android Gradle Plugin (AGP):** 9.5.3
+- **Gradle Wrapper:** 9.6.0
+- **Dependency Management:** Gradle Version Catalog (`gradle/libs.versions.toml`)
+- **Build Optimization:** Gradle Configuration Cache 有効化 (`org.gradle.configuration-cache=true`)
+
+### 主なライブラリ
+- `androidx.core:core-ktx`
+- `androidx.appcompat:appcompat:1.8.0`
+- `com.google.android.material:material:1.14.0`（Material Design 3 コンポーネント）
+- `androidx.lifecycle:lifecycle-service`, `androidx.lifecycle:lifecycle-viewmodel-ktx`
+- `org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0`
+- `androidx.datastore:datastore-preferences:1.3.0`
+- **Test:** `junit:junit:4.13.2`, `androidx.test.ext:junit:1.3.0`, `androidx.test.espresso:espresso-core:3.7.0`
+
+---
+
+## 📂 パッケージ構成
+
+```text
+com.example.pomodoro_timer
+├── ui/          # Activity、Fragment、ViewModel、カスタムビュー（ViewBinding ベース）
+├── service/     # PomodoroTimerService（Foreground Service）および通知ヘルパー
+├── domain/      # タイマー状態マシン（Idle, Running, Paused, Finished）およびサイクル計算ロジック
+└── data/        # ユーザー設定（DataStore）およびセッション履歴（Room）リポジトリ
+```
+
+---
+
+## 📚 関連ドキュメント（日本語）
+- アーキテクチャ設計・学習ガイド: [`ARCHITECTURE-ja.MD`](./ARCHITECTURE-ja.MD)
+- Android & Kotlin コア概念ノート: [`android-kotlin-study-notes-ja.md`](./android-kotlin-study-notes-ja.md)
+
