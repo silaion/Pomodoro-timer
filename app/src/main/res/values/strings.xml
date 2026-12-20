@@ -23,4 +23,18 @@
     <string name="completed_cycles_format">완료한 집중: %1$d회</string>
     <string name="default_timer_text">25:00</string>
     <string name="permission_notification_rationale">백그라운드에서 타이머 진행 상태를 표시하려면 알림 권한이 필요합니다.</string>
+
+
+    <!-- 설정 화면 UI -->
+    <string name="action_settings">설정</string>
+    <string name="settings_title">타이머 설정</string>
+    <string name="settings_focus_minutes">집중 시간 (분)</string>
+    <string name="settings_short_break_minutes">짧은 휴식 (분)</string>
+    <string name="settings_long_break_minutes">긴 휴식 (분)</string>
+    <string name="settings_cycles_before_long_break">긴 휴식 주기 (집중 횟수)</string>
+    <string name="settings_auto_start">다음 세션 자동 시작</string>
+    <string name="action_save">저장</string>
+    <string name="action_cancel">취소</string>
+    <string name="settings_saved_message">설정이 저장되었습니다.</string>
+    <string name="settings_invalid_input">1 이상의 올바른 숫자를 입력해 주세요.</string>
 </resources>

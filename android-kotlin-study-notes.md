@@ -131,6 +131,19 @@ timerService?.pauseTimer()
   - 참고: `timerState`와 `value`는 실제로 `null`이 아니지만, 앞의 `timerService?`가 `null`이 될 수 있는 순간 뒤의 연결 결과도 `null`이 될 수 있으므로 코틀린 문법상 계속 `?.`로 이어주거나, 안드로이드 스튜디오 자동 완성 시 한 번에 `?.`가 붙게 됩니다.
 - `if (currentStatus == TimerStatus.RUNNING)`에서 `currentStatus`가 `null`이면 조건이 거짓(`false`)이 되므로, 안전하게 `else` 쪽으로 흘러가 `requestPermissionAndStartTimer()`가 실행됩니다.
 
+### ③ `lateinit var` (늦은 초기화) — `?` 없이 나중에 값을 채우는 약속
+```kotlin
+private lateinit var binding: ActivityMainBinding
+private lateinit var settingsRepository: SettingsRepository
+```
+- **어원:** **late**(늦은) + **init**(initialization, 초기화)
+- **왜 쓸까?** 코틀린은 원래 변수를 선언할 때 즉시 초기값을 넣어야 합니다. 하지만 `Activity`나 `Service`는 클래스가 막 만들어지는 순간에는 아직 `applicationContext`나 `layoutInflater`를 쓸 수 없고, **`onCreate()`가 불린 뒤에야 초기화**할 수 있습니다!
+- **장점:** 매번 `?`와 `?.`를 달고 살지 않고도 *"지금 당장은 비어 있지만, 쓰기 전(`onCreate`)에 내가 100% 확실히 값을 채워 넣을게!"*라고 코틀린에게 약속해서 깔끔하게 `settingsRepository.updateSettings(...)`처럼 바로 꺼내 쓸 수 있습니다.
+- **주의사항 3가지:**
+  1. 나중에 값을 넣어야 하므로 반드시 **`var`**와 함께 씁니다 (`lateinit val` 불가).
+  2. `Int`, `Long`, `Boolean` 같은 기본 자료형에는 쓸 수 없고 클래스 객체에만 씁니다.
+  3. 약속을 어기고 `onCreate()`에서 초기화를 빼먹은 채 사용하면 실행 시 **`UninitializedPropertyAccessException`** 에러로 앱이 종료됩니다!
+
 ---
 
 ## 6. ⭐⭐⭐⭐⭐ `_` (백킹 프로퍼티) 관례와 예전 `private` + `Getter` 방식의 차이
@@ -231,8 +244,11 @@ timerJob = serviceScope.launch { ... }
 
 ---
 
-## 9. ⭐⭐⭐⭐ 한정된 `this` 문법 (`this@PomodoroTimerService`)과 `inner class`
+## 9. ⭐⭐⭐⭐ 코틀린 라벨(`@`) 문법: `this@클래스명`과 `return@람다명`
 
+코틀린에서 **`@이름`**은 중첩된 블록 안에서 **"정확히 어느 구역을 가리키는지 이름표(Label)를 붙여 지정"**하는 문법입니다.
+
+### ① `this@클래스명` (한정된 `this` & `inner class`)
 ```kotlin
 class PomodoroTimerService : Service() {
     inner class LocalBinder : Binder() {
@@ -241,9 +257,25 @@ class PomodoroTimerService : Service() {
 }
 ```
 - **`inner class`:** 바깥 클래스(`PomodoroTimerService`)의 변수와 함수에 접근할 수 있는 "집 안의 방" 같은 내부 클래스입니다.
-- **`this@클래스명` (Qualified `this`):**
-  - `LocalBinder` 안에서 그냥 `this`라고만 적으면 **방 자신(`LocalBinder`)**을 가리킵니다.
-  - 우리가 돌려줘야 할 것은 방이 아니라 **집 본체(`PomodoroTimerService`)**이므로, *"바깥쪽에 있는 `PomodoroTimerService`의 `this`를 가져와!"*라고 라벨(`@`)을 붙여 정확히 지정해 주는 문법입니다.
+- **`this@PomodoroTimerService`:** `LocalBinder` 안에서 그냥 `this`라고 적으면 방 자신(`LocalBinder`)을 가리키므로, *"나 말고 바깥쪽 `PomodoroTimerService` 본체를 가리켜!"*라고 라벨(`@`)로 지정합니다.
+
+### ② `return@함수명` (람다에서 조기 종료하기 — Labeled Return)
+```kotlin
+private fun showSettingsDialog() {          // 🏠 바깥 함수
+    ...
+    .setPositiveButton(R.string.action_save) { _, _ ->   // 🚪 안쪽 람다 블록
+        if (focus == null || focus <= 0L) {
+            Toast.makeText(...).show()
+            return@setPositiveButton        // 👈 바깥 함수가 아니라 'setPositiveButton' 블록만 종료!
+        }
+        // 올바른 숫자일 때만 실행되는 저장 코드...
+    }
+}
+```
+- **왜 그냥 `return`이라고 못 쓸까?**
+  - 코틀린에서 그냥 `return`은 항상 **가장 가까운 `fun` 함수(`showSettingsDialog()`) 전체를 끝내려는 성질**이 있습니다.
+  - 그런데 `setPositiveButton { ... }`은 나중에 사용자가 버튼을 클릭할 때 실행되는 콜백 람다라서, 그 안에서 바깥 `fun`을 `return`할 수 없도록 코틀린이 컴파일 에러로 막아둡니다!
+- **해결책:** **`return@setPositiveButton`**이라고 라벨을 붙여 **"바깥 함수 말고, 지금 실행 중인 `setPositiveButton` 람다 블록만 여기서 조용히 빠져나가라!"**고 정확히 지정해 줍니다.
 
 ---
 
@@ -280,7 +312,54 @@ val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPS
 
 ---
 
-## 12. ⭐⭐⭐ `.coerceAtLeast(0L)`와 실시간 남은 시간 재계산
+## 12. ⭐⭐⭐⭐ XML 리소스 표기법: 왜 ID에만 `@+id/...`처럼 `+`가 붙을까?
+
+```xml
+android:id="@+id/etFocusMinutes"
+android:hint="@string/settings_focus_minutes"
+```
+
+### ① 기호 3조각으로 분해하기
+| 기호 | 의미 | 설명 |
+|---|---|---|
+| **`@`** | **"리소스 참조"** | "안드로이드 리소스 번호표(`R` 파일)를 찾겠다"는 시작 신호 |
+| **`+`** | **"새로 등록(추가)!"** | **`R.id` 명부에 이 이름이 없으면 지금 새로 만들어 등록해 줘!** 라는 뜻 |
+| **`id/etFocusMinutes`** | **종류 / 이름** | `id` 종류의 `etFocusMinutes`라는 고유 이름표 |
+
+### ② `@string/...`에는 `+`가 없는데 왜 `@+id/...`에만 `+`가 붙을까?
+- **`@string/settings_focus_minutes`:** 이미 `strings.xml` 파일에 미리 만들어 둔 글자를 **"꺼내 쓰기(참조)"**만 하므로 `+`가 없습니다.
+- **`@+id/etFocusMinutes`:** ID는 따로 `ids.xml` 파일을 만들어 등록하지 않고, **레이아웃 XML에서 뷰를 그리는 그 자리에서 즉석으로 이름표를 새로 생성(`+`)**하기 때문입니다!
+- **결론:**
+  - **`@+id/이름`:** *"이 이름의 ID를 `R.id` 명부에 새로 만들어서(이미 있으면 재사용) 이 뷰에 붙여줘!"* (주로 `android:id` 속성에 사용)
+  - **`@id/이름`:** *"이미 다른 뷰에 만들어 둔 ID를 찾아서 참조만 할게!"* (예: 다른 뷰의 위치를 기준으로 배치할 때 `layout_below="@id/tvPhase"`)
+
+---
+
+## 13. ⭐⭐⭐⭐ `inflate(layoutInflater)`란 무엇인가? (XML을 실제 화면 부품으로 부풀리기)
+
+```kotlin
+binding = ActivityMainBinding.inflate(layoutInflater)
+val dialogBinding = DialogSettingsBinding.inflate(layoutInflater)
+```
+
+### ① 단어의 뜻과 비유 🎈
+- **inflate (부풀리다):** 바람 빠진 풍선이나 접힌 튜브에 공기를 불어넣어 **입체 실물로 부풀리는 것**을 뜻합니다.
+- **XML 파일 (`dialog_settings.xml`):** 아직 화면에 띄울 수 없는 **납작한 종이 설계도(텍스트 파일)**에 불과합니다.
+- **`layoutInflater` (공기 주입기):** `Activity`가 기본으로 들고 있는 조립 도구로, XML 텍스트를 읽어서 실제 메모리 속 **`TextInputEditText`, `MaterialSwitch` 같은 진짜 코틀린 View 객체**로 만들어 줍니다.
+
+### ② `DialogSettingsBinding.inflate(layoutInflater)`가 하는 일 3단계
+1. `dialog_settings.xml` 설계도를 읽는다.
+2. `layoutInflater`를 이용해 안의 입력칸과 스위치들을 실제 화면 부품(View 객체)으로 **부풀려(생성)** 조립한다.
+3. 조립된 전체 화면(`dialogBinding.root`)과 각 부품의 지름길(`dialogBinding.etFocusMinutes`, `dialogBinding.switchAutoStart` 등)을 **`dialogBinding` 상자 하나에 담아 돌려준다!**
+
+### ③ 그 다음 단계 (화면에 붙이기)
+부풀려 놓기만 하면 메모리 속에만 있고 아직 눈에는 안 보입니다.
+- 메인 화면: `setContentView(binding.root)` → 액티비티 화면에 장착!
+- 팝업 화면: `.setView(dialogBinding.root)` → 다이얼로그 창에 장착!
+
+---
+
+## 14. ⭐⭐⭐ `.coerceAtLeast(0L)`와 실시간 남은 시간 재계산
 
 ```kotlin
 val pausedRemaining = (targetEndTimeMillis - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
@@ -290,7 +369,7 @@ val pausedRemaining = (targetEndTimeMillis - SystemClock.elapsedRealtime()).coer
 
 ---
 
-## 13. ⭐⭐⭐ 문자열 포맷팅 기호 (`%1$d`, `%1$s`)의 의미와 사용 이유
+## 15. ⭐⭐⭐ 문자열 포맷팅 기호 (`%1$d`, `%1$s`)의 의미와 사용 이유
 
 ```xml
 <string name="completed_cycles_format">완료한 집중: %1$d회</string>
@@ -316,3 +395,30 @@ getString(R.string.completed_cycles_format, state.completedFocusCount)
    - 영어: `"Completed 3 cycles"` (`%1$d`가 중간)
    - `%1$d`처럼 번호가 붙어 있으면 각 나라의 언어 파일(`values-en/strings.xml` 등)에서 개발자 코드를 손대지 않고도 숫자의 위치를 자유롭게 바꿀 수 있습니다.
 2. **화면과 데이터의 분리:** 문장의 틀은 `strings.xml`에 모아두고, 코드에서는 순수한 데이터 숫자만 주입하므로 유지보수가 아주 쉬워집니다.
+
+---
+
+## 16. ⭐⭐⭐ 람다에서 쓰지 않는 매개변수 무시 기호 (`{ _, _ -> }`)
+
+```kotlin
+// 원래 모습 (안드로이드가 2개의 값을 넘겨줌)
+.setPositiveButton(R.string.action_save) { dialog, which ->
+    // 여기서 dialog와 which 변수를 한 번도 안 씀!
+}
+
+// 안 쓰는 값을 밑줄(_)로 처리한 코틀린 표준 문법
+.setPositiveButton(R.string.action_save) { _, _ ->
+    // 필요한 저장 코드만 깔끔하게 작성!
+}
+```
+
+### ① 왜 `_`가 2개(`_, _`)일까?
+- `.setPositiveButton`의 클릭 콜백은 안드로이드가 원래 **재료 2개**(`dialog: DialogInterface` 팝업 객체, `which: Int` 몇 번째 버튼인지 번호)를 무조건 넘겨주도록 설계되어 있습니다.
+- 그런데 우리는 "저장" 버튼 클릭 시 `dialog`나 `which` 변수를 쓸 일이 없고 `dialogBinding`의 입력값만 읽으면 됩니다.
+- 코틀린에서는 **람다(`{ ... -> ... }`)에서 넘겨받지만 코드 안에서 사용하지 않을 매개변수 이름을 `_`로 대체**할 수 있습니다.
+- 이렇게 쓰면 Android Studio의 *"사용하지 않는 변수(Unused parameter)"* 경고가 사라지고, 다른 사람이 읽을 때도 **"아, 이 2개 재료는 안 쓰는구나!"**라고 한눈에 파악할 수 있습니다.
+
+### ② 주의: 지난번 `_timerState`의 `_`와는 다른 용도!
+- **`_timerState` (이름 앞 밑줄):** 개발자들끼리의 약속(관례) — *"내부 전용 수정 가능 원본 변수"*
+- **`{ _, _ -> }` (이름 대신 밑줄 단독):** 코틀린 언어의 공식 문법 — *"안 쓰는 매개변수 무시하기"*
+

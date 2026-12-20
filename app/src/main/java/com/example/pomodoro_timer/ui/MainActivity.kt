@@ -16,13 +16,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.pomodoro_timer.R
+import com.example.pomodoro_timer.data.PomodoroSettings
+import com.example.pomodoro_timer.data.SettingsRepository
 import com.example.pomodoro_timer.databinding.ActivityMainBinding
+import com.example.pomodoro_timer.databinding.DialogSettingsBinding
 import com.example.pomodoro_timer.domain.PomodoroPhase
 import com.example.pomodoro_timer.domain.PomodoroTimerState
 import com.example.pomodoro_timer.domain.TimerStatus
 import com.example.pomodoro_timer.service.PomodoroNotificationHelper
 import com.example.pomodoro_timer.service.PomodoroTimerService
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -32,6 +37,7 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
     // ViewBinding: XML의 뷰들(tvRemainingTime, btnStartPause 등)을 안전하게 꺼내 쓰는 도구
     private lateinit var binding: ActivityMainBinding
+    private lateinit var settingsRepository: SettingsRepository
 
     private var timerService: PomodoroTimerService? = null
     private var isBound = false
@@ -73,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         // 1. XML화면을 객체로 조립(inflate)하여 화면에 띄웁니다
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        settingsRepository = SettingsRepository(applicationContext)
 
         // 2. 버튼 클릭 이벤트 연결
         setupButtons()
@@ -112,6 +119,10 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnSkip.setOnClickListener {
             timerService?.skipPhase()
+        }
+
+        binding.btnSettings.setOnClickListener {
+            showSettingsDialog()
         }
     }
 
@@ -179,6 +190,66 @@ class MainActivity : AppCompatActivity() {
             TimerStatus.RUNNING -> getString(R.string.action_pause)
             TimerStatus.PAUSED -> getString(R.string.action_resume)
             TimerStatus.IDLE, TimerStatus.FINISHED -> getString(R.string.action_start)
+        }
+    }
+
+    /**
+     * 현재 저장된 설정값을 불러와 Material 3 설정 팝업(다이얼로그)을 띄웁니다.
+     */
+    private fun showSettingsDialog() {
+        lifecycleScope.launch {
+            // Datastore의 Flow에서 현재 저장된 설정 스냅샷을 딱 1번 꺼내옵ㄴ디ㅏ.
+            val current = settingsRepository.settingsFlow.first()
+            val dialogBinding = DialogSettingsBinding.inflate(layoutInflater)
+
+            // 기존 설정값을 입력칸과 스위치에 미리 채워둡니다.
+            dialogBinding.etFocusMinutes.setText(current.focusMinutes.toString())
+            dialogBinding.etShortBreakMinutes.setText(current.shortBreakMinutes.toString())
+            dialogBinding.etLongBreakMinutes.setText(current.longBreakMinutes.toString())
+            dialogBinding.etCyclesBeforeLongBreak.setText(current.cyclesBeforeLongBreak.toString())
+            dialogBinding.switchAutoStart.isChecked = current.autoStartNextSession
+
+            // 팝업(UI)은 화면 테마가 필요하므로 applicationContext가 아닌 Activity의 'this'를 사용합니다.
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle(R.string.settings_title)
+                .setView(dialogBinding.root)
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.action_save) { _, _ ->
+                    val focus = dialogBinding.etFocusMinutes.text?.toString()?.toLongOrNull()
+                    val shortBreak = dialogBinding.etShortBreakMinutes.text?.toString()?.toLongOrNull()
+                    val longBreak = dialogBinding.etLongBreakMinutes.text?.toString()?.toLongOrNull()
+                    val cycles = dialogBinding.etCyclesBeforeLongBreak.text?.toString()?.toIntOrNull()
+
+                    if (focus ==  null || focus <= 0L ||
+                        shortBreak == null || shortBreak <= 0L ||
+                        longBreak == null || longBreak <= 0L ||
+                        cycles == null || cycles <= 0
+                        ) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            R.string.settings_invalid_input,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@setPositiveButton
+                    }
+
+                    val updated = PomodoroSettings(
+                        focusMinutes = focus,
+                        shortBreakMinutes = shortBreak,
+                        longBreakMinutes = longBreak,
+                        cyclesBeforeLongBreak = cycles,
+                        autoStartNextSession = dialogBinding.switchAutoStart.isChecked
+                    )
+
+                    lifecycleScope.launch {
+                        settingsRepository.updateSettings(updated)
+                        Toast.makeText(
+                            this@MainActivity,
+                            R.string.settings_saved_message,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }.show()
         }
     }
 }
