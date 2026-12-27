@@ -4,14 +4,17 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.os.health.TimerStat
 import androidx.core.app.NotificationCompat
 import com.example.pomodoro_timer.R
 import com.example.pomodoro_timer.domain.PomodoroPhase
 import com.example.pomodoro_timer.domain.PomodoroTimerState
 import com.example.pomodoro_timer.domain.TimerStatus
 import java.util.Locale
-import java.util.Timer
+import android.app.PendingIntent
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import com.example.pomodoro_timer.ui.MainActivity
 
 /**
  * 포그라운드 서비스용 알림 채널을 생성하고,
@@ -33,6 +36,24 @@ class PomodoroNotificationHelper(private val context: Context) {
             description = context.getString(R.string.notification_channel_timer_description)
         }
         notificationManager.createNotificationChannel(channel)
+
+        // 세션 종료 시 소리 + 진동 + 상단 헤드업 팝업이 뜨는 높은 중요도(HIGH) 채널
+        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .build()
+
+        val completeChannel = NotificationChannel(
+            COMPLETE_CHANNEL_ID,
+            context.getString(R.string.notification_channel_complete_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = context.getString(R.string.notification_channel_complete_description)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0L, 400L, 200L, 400L) // 대기 0ms -> 진동 0.4초 -> 멈춤 0.2초 -> 진동 0.4초
+            setSound(soundUri, audioAttributes)
+        }
+        notificationManager.createNotificationChannel(completeChannel)
     }
 
     /**
@@ -69,9 +90,56 @@ class PomodoroNotificationHelper(private val context: Context) {
         notificationManager.notify(NOTIFICATION_ID, buildTimerNotification(state))
     }
 
+    /**
+     * 세션이 끝났을 때 상단 헤드업 알림(소리 + 진동)을 띄웁니다.
+     * 알림을 터치하면 메인 화면(MainActivity)이 열립니다.
+     */
+    fun showSessionCompletedNotification(
+        completedPhase: PomodoroPhase,
+        nextPhase: PomodoroPhase
+    ) {
+        val nextPhaseName = when (nextPhase) {
+            PomodoroPhase.FOCUS -> context.getString(R.string.phase_focus)
+            PomodoroPhase.SHORT_BREAK -> context.getString(R.string.phase_short_break)
+            PomodoroPhase.LONG_BREAK -> context.getString(R.string.phase_long_break)
+        }
+
+        val (title, body) = if (completedPhase == PomodoroPhase.FOCUS) {
+            context.getString(R.string.notification_focus_completed_title) to
+                    context.getString(R.string.notification_focus_completed_body, nextPhaseName)
+        } else {
+            context.getString(R.string.notification_break_completed_title) to
+                    context.getString(R.string.notification_break_completed_body)
+        }
+
+        // 알림을 탭했을 때 우리 앱(MainActivity)을 열엊루 예약 편지(PendingIntent)
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, COMPLETE_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true) // 알림을 터치하면 상단바에서 자동으로 사라짐
+            .setContentIntent(pendingIntent)
+            .build()
+
+        notificationManager.notify(COMPLETE_NOTIFICATION_ID, notification)
+    }
+
     companion object {
         const val CHANNEL_ID = "pomodoro_timer_running"
         const val NOTIFICATION_ID = 1001
+        const val COMPLETE_CHANNEL_ID = "pomodoro_timer_completed"
+        const val COMPLETE_NOTIFICATION_ID = 1002
 
         /**
          * 밀리초를 "MM:SS" 형태의 문자열로 바꿉니다. (예: 1500000L -> "25:00")

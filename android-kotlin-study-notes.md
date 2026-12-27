@@ -21,7 +21,25 @@
 - **`Intent` (요청 편지 봉투):** 서로 남남인 4대 컴포넌트끼리 *"누구에게, 무슨 작업을 시키고 싶다"*는 메시지를 실어 나르는 우편물입니다. (예: `ACTION_START`)
   - **명시적 Intent 작성법:** `Intent(this, PomodoroTimerService::class.java)`
     - 첫 번째 값 `this` (`Context`): **"지금 요청을 보내는 출발지"** (현재 `MainActivity` 자신)
-    - 두 번째 값 `PomodoroTimerService::class.java`: **"도착지(대상 컴포넌트)의 클래스 설계도"** (`::class.java`는 코틀린 클래스를 안드로이드 시스템(Java 기반)이 이해할 수 있는 Java `Class` 정보로 꺼내주는 문법)
+    - 두 번째 값 `PomodoroTimerService::class.java`: **"도착지(대상 컴포넌트)의 클래스 설계도"**
+    - **`::class.java` 문법 자세히 보기 (`MainActivity::class.java`):**
+      - `MainActivity()` (소괄호): 실제 객체(물건)를 새로 만듦 *(Activity/Service는 OS만 생성할 수 있어 직접 호출 금지!)*
+      - `MainActivity::class` (`KClass`): 코틀린 방식의 클래스 설계도(메타 정보)
+      - `MainActivity::class.java` (`Class<MainActivity>`): 안드로이드의 `Intent` 생성자가 원래 **Java 코드**로 만들어져 있어서, 코틀린 설계도(`::class`)를 Java가 이해할 수 있는 **Java `Class` 객체**로 꺼내어 건네주는 변환 표현
+- **`PendingIntent` (나중에 실행할 예약 우편물 / 위임장):**
+  - 일반 `Intent`는 **내가 지금 당장 실행**할 때 쓰지만, `PendingIntent`는 **다른 앱이나 안드로이드 시스템(알림바, 위젯, 알람 매니저)에게 미리 맡겨 두었다가 나중에 특정 시점(예: 사용자가 알림을 탭할 때)에 우리 앱 권한으로 대신 실행**하도록 하는 포장 객체입니다.
+  - **우리 앱의 작성법 (`PomodoroNotificationHelper.kt`):**
+    ```kotlin
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        0, // requestCode: 여러 PendingIntent를 구별하는 번호
+        openAppIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    ```
+    - `getActivity(...)`: Activity 화면을 여는 예약권 *(서비스면 `getService`, 방송이면 `getBroadcast`)*
+    - `FLAG_UPDATE_CURRENT`: 같은 번호의 예약권이 이미 있으면 최신 `Intent` 내용으로 갱신
+    - `FLAG_IMMUTABLE`: **Android 12+(API 31+) 필수 보안 플래그** — 외부에서 `Intent` 내용을 몰래 변조할 수 없도록 잠금
 - **`IBinder` (통신 케이블 플러그):** `Activity`(화면)가 `Service`(일꾼)와 직접 연결(Bind)해서 함수를 부르고 싶을 때, 서비스가 바깥으로 건네주는 접속 단자 규격입니다.
 - **`bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)` (서비스에 통신선 꽂기):**
   - 1번째 인자 `intent`: 어느 서비스(`PomodoroTimerService`)에 연결할지 적힌 목적지 봉투
@@ -103,8 +121,8 @@ val count = 10                       // 자동으로 Int
   2. 외부에 더 안전하고 좁은 타입(인터페이스 등)으로 포장해 노출하고 싶을 때 (`val timerState: StateFlow<...> = _timerState.asStateFlow()`)
 
 ### ② `var` 대신 `val`을 쓰는 이유: 불변성 (Immutability)
-- **`var`:** 값이 계속 바뀔 수 있는 변수 (재대입 가능)
-- **`val`:** 한 번 값을 넣으면 절대 바꿀 수 없는 변수 (읽기 전용)
+- **`var` (`variable`의 약자):** 값이 계속 바뀔 수 있는 변수 (재대입 가능)
+- **`val` (`value`의 약자):** 한 번 정하면 바꿀 수 없는 고정된 값 그 자체 (읽기 전용, Java의 `final`에 해당)
 - **왜 대부분 `val`을 쓸까?**
   1. 실수로 다른 코드가 값을 덮어쓰는 **버그를 원천 차단**합니다.
   2. 백그라운드와 화면(멀티스레드)이 동시에 데이터를 볼 때 **데이터가 꼬이지 않고 안전**합니다.
@@ -279,8 +297,9 @@ private fun showSettingsDialog() {          // 🏠 바깥 함수
 
 ---
 
-## 10. ⭐⭐⭐⭐ 안드로이드 버전 분기 (`Build.VERSION.SDK_INT`)
+## 10. ⭐⭐⭐⭐ 안드로이드 버전 호환성 (`Build.VERSION.SDK_INT`와 `*Compat` 클래스)
 
+### ① 직접 버전 분기 (`Build.VERSION.SDK_INT`)
 ```kotlin
 val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -291,6 +310,22 @@ val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPS
 - **`Build.VERSION.SDK_INT`:** 현재 앱이 실행 중인 스마트폰의 안드로이드 숫자 버전 (예: Android 13 = `33`, Android 14 = `34`).
 - **`UPSIDE_DOWN_CAKE`:** Android 14 (API 34)의 디저트 코드명.
 - **왜 나눌까?** Android 14부터는 포그라운드 서비스 실행 시 용도 타입(`SPECIAL_USE`)을 반드시 넘겨야 하고, 반대로 Android 13에서는 그 상수 자체가 없어 옛날 방식(`0`)을 써야 앱이 튕기지 않기 때문입니다.
+
+### ② `NotificationCompat` 등 AndroidX `*Compat` 클래스의 역할
+```kotlin
+NotificationCompat.Builder(context, COMPLETE_CHANNEL_ID)
+    .setSmallIcon(...)
+    .setContentTitle(title)
+    .setPriority(NotificationCompat.PRIORITY_HIGH)
+    .build()
+```
+- **어원:** **`Compat`** = **Compatibility (호환성)**
+- **무슨 일을 할까?** 안드로이드는 버전이 올라갈 때마다 알림(`Notification`), 서비스(`Service`), 권한(`Context`) API가 조금씩 달라집니다. 매번 개발자가 `if (Build.VERSION.SDK_INT >= ...)` 분기를 수십 줄씩 쓰지 않아도 되도록, **안드로이드X 라이브러리가 내부에서 OS 버전 차이를 자동으로 흡수해 주는 "만능 어댑터(통역기)"**입니다!
+- **우리 앱에 이미 쓰고 있는 `*Compat` 형제들:**
+  - **`NotificationCompat`:** 모든 안드로이드 버전에서 깨지지 않고 안전하게 상단 알림(`Notification`)을 조립해 주는 도우미
+  - **`ServiceCompat`:** `ServiceCompat.startForeground(...)` — Android 14+ 타입 지정과 구버전 호출을 자동으로 맞춰줌
+  - **`ContextCompat`:** `ContextCompat.checkSelfPermission(...)`, `startForegroundService(...)` — 권한 확인과 서비스 시작을 안전하게 처리
+  - **`AppCompatActivity`:** 최신 Material 3 UI와 기능을 다양한 OS 버전에서 일관되게 쓰게 해주는 기본 Activity 부모 클래스
 
 ---
 
@@ -421,4 +456,29 @@ getString(R.string.completed_cycles_format, state.completedFocusCount)
 ### ② 주의: 지난번 `_timerState`의 `_`와는 다른 용도!
 - **`_timerState` (이름 앞 밑줄):** 개발자들끼리의 약속(관례) — *"내부 전용 수정 가능 원본 변수"*
 - **`{ _, _ -> }` (이름 대신 밑줄 단독):** 코틀린 언어의 공식 문법 — *"안 쓰는 매개변수 무시하기"*
+
+---
+
+## 17. ⭐⭐⭐ 코틀린 `to` 중위 함수와 `Pair` 구조 분해 (`val (title, body) = ...`)
+
+```kotlin
+val (title, body) = if (completedPhase == PomodoroPhase.FOCUS) {
+    context.getString(R.string.notification_focus_completed_title) to
+        context.getString(R.string.notification_focus_completed_body, nextPhaseName)
+} else {
+    context.getString(R.string.notification_break_completed_title) to
+        context.getString(R.string.notification_break_completed_body)
+}
+```
+
+### ① `to`의 정체: 값 2개를 묶어 `Pair`로 만드는 중위(Infix) 함수
+- `A to B`는 `Pair(A, B)`와 **100% 똑같은 코드**입니다.
+- 코틀린에서는 **`infix` 함수**라서 점(`.`)과 괄호(`()`)를 생략하고 마치 영어 문장처럼 `A to B`로 읽기 쉽게 쓸 수 있습니다. (원래는 `A.to(B)`와 동일)
+
+### ② 자주 쓰이는 2가지 대표 사용처
+1. **`if` / `when`에서 값 2개를 한꺼번에 돌려받고 풀 때 (구조 분해 선언):**
+   - `val (title, body) = "제목" to "내용"` → `title`에는 `"제목"`, `body`에는 `"내용"`이 자동으로 들어갑니다.
+2. **`Map`(키-값 사전)을 만들 때:**
+   - `val scores = mapOf("국어" to 90, "수학" to 100)`
+
 

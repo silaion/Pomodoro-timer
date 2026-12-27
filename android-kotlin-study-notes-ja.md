@@ -21,7 +21,25 @@ Android アプリは1つの巨大なプログラムではなく、役割が明�
 - **`Intent`（リクエスト封筒）:** 独立した4大コンポーネント同士で「誰に、何をお願いしたいか」というメッセージを運ぶ郵便物です（例：`ACTION_START`）。
   - **明示的 Intent の書き方:** `Intent(this, PomodoroTimerService::class.java)`
     - 第1引数 `this`（`Context`）：**「依頼を送る出発元」**（現在の `MainActivity` 自身）
-    - 第2引数 `PomodoroTimerService::class.java`：**「宛先コンポーネントのクラス設計図」**（`::class.java` は Kotlin クラスを Java ベースの Android システムが理解できる Java `Class` 情報として渡す構文）
+    - 第2引数 `PomodoroTimerService::class.java`：**「宛先コンポーネントのクラス設計図」**
+    - **`::class.java` 構文の詳細（`MainActivity::class.java`）:**
+      - `MainActivity()`（丸括弧）：実際のインスタンスを新規生成する *（Activity/Service は OS が生成するため直接呼び出し禁止！）*
+      - `MainActivity::class`（`KClass`）：Kotlin 形式のクラス設計図（メタ情報）
+      - `MainActivity::class.java`（`Class<MainActivity>`）：Android の `Intent` コンストラクタは元々 **Java** で実装されているため、Kotlin の設計図（`::class`）を Java が理解できる **Java の `Class` オブジェクト** へ変換して渡す記法
+- **`PendingIntent`（後から実行する予約封筒／委任状）:**
+  - 通常の `Intent` は **自分が今すぐ実行** するときに使いますが、`PendingIntent` は **他アプリや Android システム（通知バー、ウィジェット、アラームマネージャなど）に預けておき、後から特定のタイミング（例：ユーザーが通知をタップした瞬間）に自アプリの権限で代理実行** させるためのラップオブジェクトです。
+  - **本アプリでの書き方（`PomodoroNotificationHelper.kt`）:**
+    ```kotlin
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        0, // requestCode: 複数の PendingIntent を識別する番号
+        openAppIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    ```
+    - `getActivity(...)`: Activity 画面を開く予約券 *（Service なら `getService`、Broadcast なら `getBroadcast`）*
+    - `FLAG_UPDATE_CURRENT`: 同じ番号の予約券が既にあれば最新の `Intent` 内容へ更新
+    - `FLAG_IMMUTABLE`: **Android 12+（API 31+）必須のセキュリティフラグ** — 外部から `Intent` の中身を改ざんされないようロック
 - **`IBinder`（通信ケーブルのプラグ）:** `Activity`（画面）が `Service`（作業員）と直接接続（Bind）して関数を呼びたいとき、Service が外部へ差し出す接続端子インターフェースです。
 - **`bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)`（Service へ通信線を繋ぐ）:**
   - 第1引数 `intent`：接続先 Service（`PomodoroTimerService`）を指定した封筒
@@ -103,8 +121,8 @@ val count = 10                       // 自動で Int
   2. 外部へより安全で限定的な型（読み取り専用インターフェースなど）として公開したいとき（`val timerState: StateFlow<...> = _timerState.asStateFlow()`）
 
 ### ② `var` ではなく `val` を多用する理由：不変性（Immutability）
-- **`var`:** 後から値を再代入できる変数
-- **`val`:** 一度値を代入したら変更できない変数（読み取り専用）
+- **`var`（`variable` の略）:** 後から値を再代入できる変数
+- **`val`（`value` の略）:** 一度決めたら変更できない固定の値そのもの（読み取り専用、Java の `final` に相当）
 - **なぜほとんどを `val` にするのか？**
   1. 別の箇所からうっかり値を書き換えてしまう **バグを根本的に防げる**。
   2. バックグラウンドと UI（マルチスレッド）が同時に参照しても **データが壊れず安全**。
@@ -277,8 +295,9 @@ private fun showSettingsDialog() {                       // 🏠 外側の関数
 
 ---
 
-## 10. ⭐⭐⭐⭐ Android バージョン分岐（`Build.VERSION.SDK_INT`）
+## 10. ⭐⭐⭐⭐ Android バージョン互換性（`Build.VERSION.SDK_INT` と `*Compat` クラス）
 
+### ① 明示的なバージョン分岐（`Build.VERSION.SDK_INT`）
 ```kotlin
 val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -289,6 +308,22 @@ val foregroundServiceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPS
 - **`Build.VERSION.SDK_INT`:** 実行中端末の Android API レベル数値（例：Android 13 = `33`, Android 14 = `34`）。
 - **`UPSIDE_DOWN_CAKE`:** Android 14（API 34）のコードネーム。
 - **分岐の理由:** Android 14 以降は `startForeground()` 呼び出し時に用途タイプ（`SPECIAL_USE`）の指定が必須である一方、Android 13 にはその定数自体が存在しないため、バージョンに応じて安全に切り替えます。
+
+### ② `NotificationCompat` など AndroidX `*Compat` クラスの役割
+```kotlin
+NotificationCompat.Builder(context, COMPLETE_CHANNEL_ID)
+    .setSmallIcon(...)
+    .setContentTitle(title)
+    .setPriority(NotificationCompat.PRIORITY_HIGH)
+    .build()
+```
+- **語源:** **`Compat`** = **Compatibility（互換性）**
+- **何をするものか？** Android は OS バージョンが上がるたびに通知（`Notification`）やサービス（`Service`）、権限（`Context`）の API が少しずつ変化します。開発者が毎回 `if (Build.VERSION.SDK_INT >= ...)` を大量に書かなくても済むよう、**AndroidX ライブラリ側が内部でバージョン差異を自動吸収してくれる「万能アダプター」**です。
+- **本アプリで使用している `*Compat` ファミリー:**
+  - **`NotificationCompat`:** どの Android バージョンでも安全に通知（`Notification`）を組み立てるヘルパー
+  - **`ServiceCompat`:** `ServiceCompat.startForeground(...)` — Android 14+ のタイプ指定と旧バージョン呼び出しを自動で吸収
+  - **`ContextCompat`:** `ContextCompat.checkSelfPermission(...)`、`startForegroundService(...)` — 権限確認やサービス起動を安全に実行
+  - **`AppCompatActivity`:** 最新の Material 3 UI や機能を複数 OS バージョンで一貫して使うための標準 Activity 親クラス
 
 ---
 
@@ -398,3 +433,28 @@ val pausedRemaining = (targetEndTimeMillis - SystemClock.elapsedRealtime()).coer
 ### ② 注意：`_timerState` の `_` とは別用途！
 - **`_timerState`（変数名の先頭）:** 開発者間の慣習 — 「内部変更用の原本プロパティ」
 - **`{ _, _ -> }`（単独の `_`）:** Kotlin 言語の公式構文 — 「使わないラムダ引数の無視」
+
+---
+
+## 17. ⭐⭐⭐ Kotlin の `to` 中置関数と `Pair` の分割代入（`val (title, body) = ...`）
+
+```kotlin
+val (title, body) = if (completedPhase == PomodoroPhase.FOCUS) {
+    context.getString(R.string.notification_focus_completed_title) to
+        context.getString(R.string.notification_focus_completed_body, nextPhaseName)
+} else {
+    context.getString(R.string.notification_break_completed_title) to
+        context.getString(R.string.notification_break_completed_body)
+}
+```
+
+### ① `to` の正体：値2つを `Pair` にまとめる中置（infix）関数
+- `A to B` は `Pair(A, B)` と **100% 同じ処理** です。
+- Kotlin の **`infix` 関数** のため、ドット（`.`）と括弧（`()`）を省略して英語のように `A to B` と読みやすく書けます（本来は `A.to(B)`）。
+
+### ② よく使う代表的な2つの場面
+1. **`if` / `when` から値2つを同時に受け取って展開するとき（分割代入：Destructuring）:**
+   - `val (title, body) = "タイトル" to "本文"` → `title` に `"タイトル"`、`body` に `"本文"` が自動で入ります。
+2. **`Map`（キーと値の辞書）を作るとき:**
+   - `val scores = mapOf("国語" to 90, "数学" to 100)`
+

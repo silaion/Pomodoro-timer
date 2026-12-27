@@ -185,7 +185,12 @@ class PomodoroTimerService : Service() {
      * 자동 시작 설정이 켜져 있으면 즉시 다음 세션을 시작합니다.
      */
     private fun onPhaseCompleted() {
+        val completedPhase = _timerState.value.phase
         val nextState = cycleManager.moveToNextPhase(_timerState.value, isCompleted = true)
+
+        // 세션 종료 헤드업 알림 + 소리 + 진동 발생!
+        notificationHelper.showSessionCompletedNotification(completedPhase, nextState.phase)
+
         if (currentSettings.autoStartNextSession) {
             _timerState.value = nextState
             startTimer()

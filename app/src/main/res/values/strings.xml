@@ -37,4 +37,13 @@
     <string name="action_cancel">취소</string>
     <string name="settings_saved_message">설정이 저장되었습니다.</string>
     <string name="settings_invalid_input">1 이상의 올바른 숫자를 입력해 주세요.</string>
+
+    <!-- 세션 종료 헤드업 알림 -->
+    <string name="notification_channel_complete_name">세션 종료 알림</string>
+    <string name="notification_channel_complete_description">집중 또는 휴식 세션이 끝났을 때 상단 팝업 알림과 소리, 진동으로 알려줍니다.</string>
+    <string name="notification_focus_completed_title">집중 완료! 수고하셨습니다.</string>
+    <string name="notification_focus_completed_body">이제 %1$s을(를) 시작할 시간입니다.</string>
+    <string name="notification_break_completed_title">휴식 종료!</string>
+    <string name="notification_break_completed_body">다시 집중할 시간 입니다!</string>
+
 </resources>
