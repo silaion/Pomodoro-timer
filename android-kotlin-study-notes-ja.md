@@ -327,19 +327,38 @@ NotificationCompat.Builder(context, COMPLETE_CHANNEL_ID)
 
 ---
 
-## 11. ⭐⭐⭐⭐ Gradle Sync（`Sync Now`）とは何か？
+## 11. ⭐⭐⭐⭐ Gradle Sync（`Sync Now`）とライブラリ・プラグインを自力で調べる方法
 
 `gradle/libs.versions.toml` や `app/build.gradle.kts` などのビルド設定ファイルを編集した際、Android Studio 上部に表示される **`Sync Now`** ボタンです。
 
-### ① 一言でいうと
+### ① `Sync Now` を一言でいうと
 **「変更した Gradle 設定（追加ライブラリ、ViewBinding、SDK バージョン等）を Android Studio エディタとプロジェクト構成へ実際に反映（同期）するボタン」**です。
 
 ### ② `Sync Now` を押すと裏側で行われること
-1. **ライブラリのダウンロード:** 追加記述したライブラリ（例：`DataStore`）をリモートリポジトリから自動取得。
+1. **ライブラリのダウンロード:** 追加記述したライブラリ（例：`DataStore`, `Room`）をリモートリポジトリ（`google()`, `mavenCentral()`）から自動取得。
 2. **補完機能・赤線解消:** エディタが新ライブラリのクラス一覧をインデックス化し、`import` やコード補完が効くように接続。
 3. **自動生成コードの準備:** `viewBinding = true` 有効化に伴う `ActivityMainBinding` 等のバインディングクラスを生成。
 
 - **基本ルール:** `build.gradle.kts` または `libs.versions.toml` を編集したら ➡️ **必ず `Sync Now` を実行！**
+
+### ③ ライブラリ・プラグインを自分で探して `libs.versions.toml` に書く4つの方法
+1. **Android Developers 公式 Jetpack ガイド（`developer.android.com/jetpack`）:**
+   - 用途別（DB → Room、設定保存 → DataStore、非同期 → Coroutines など）に Google 推奨の公式ライブラリ・使い方・最新安定版（Release Notes）を一覧で確認できます。
+2. **公式リポジトリ（Maven 倉庫）:**
+   - **Google Maven（`maven.google.com`）:** `androidx.*`、`com.google.android.material` などの公式最新バージョン確認
+   - **Maven Central（`central.sonatype.com`） / Gradle Plugin Portal（`plugins.gradle.org`）:** `kotlinx-coroutines`、`ksp`、Retrofit などのサードパーティ製ライブラリ・プラグイン確認
+3. **公式ドキュメントの1行 → `libs.versions.toml` 変換ルール（コロン `:` 3分割）:**
+   - 公式ドキュメントの `implementation("androidx.room:room-runtime:2.8.5")` は、そのまま `group : name : version` の3つに分けて記述します。
+     ```toml
+     [versions]
+     room = "2.8.5"
+     [libraries]
+     androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+     ```
+   - `app/build.gradle.kts` で参照するときは **ハイフン（`-`）をドット（`.`）に変換** します（`libs.androidx.room.runtime`）。
+   - プラグイン（`id("com.google.devtools.ksp") version "2.3.16"`）は `[plugins]` に定義し、`alias(libs.plugins.ksp)` で適用します。
+4. **Android Studio 内蔵ツール:**
+   - **`File → Project Structure` → `Dependencies` / `Suggestions`:** IDE 内で直接ライブラリを検索したり、利用中ライブラリの最新バージョン提案を確認できます。
 
 ---
 

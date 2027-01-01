@@ -329,21 +329,38 @@ NotificationCompat.Builder(context, COMPLETE_CHANNEL_ID)
 
 ---
 
-## 11. ⭐⭐⭐⭐ Gradle Sync (`Sync Now`)란 무엇인가?
+## 11. ⭐⭐⭐⭐ Gradle Sync (`Sync Now`)와 라이브러리·플러그인 스스로 찾는 법
 
 `gradle/libs.versions.toml`이나 `app/build.gradle.kts` 같은 빌드 설정 파일을 수정했을 때 Android Studio 상단에 뜨는 **`Sync Now`** 버튼입니다.
 
-### ① 한 줄 정의
+### ① `Sync Now` 한 줄 정의
 **"내가 방금 수정한 Gradle 설정(새 라이브러리, ViewBinding, SDK 버전 등)을 Android Studio 편집기와 실제 프로젝트에 반영(동기화)하는 버튼"**입니다.
 
 ### ② `Sync Now`를 누르면 뒤에서 일어나는 일
-1. **라이브러리 다운로드:** `libs.versions.toml`과 `build.gradle.kts`에 새로 적은 라이브러리(예: `DataStore`)를 인터넷(Maven/Google 저장소)에서 자동으로 내려받습니다.
+1. **라이브러리 다운로드:** `libs.versions.toml`과 `build.gradle.kts`에 새로 적은 라이브러리(예: `DataStore`, `Room`)를 인터넷(`google()`, `mavenCentral()`)에서 자동으로 내려받습니다.
 2. **자동 완성 & 빨간 줄 해제:** Android Studio가 새 라이브러리의 클래스 목록을 읽고 색인(Index)해서, 코틀린 코드에서 `import`와 자동 완성이 되도록 연결합니다.
 3. **빌드 기능 코드 생성:** `viewBinding = true` 같은 옵션을 켰을 때 `ActivityMainBinding` 같은 자동 생성 클래스들을 준비합니다.
 
-### ③ 안 누르면 어떻게 되나요?
-- `build.gradle.kts`에 텍스트만 적어둔 상태라서, Android Studio 편집기가 새 라이브러리를 전혀 인식하지 못해 코드에 **빨간 줄(Unresolved reference)**이 계속 뜹니다.
 - **기억할 공식:** `build.gradle.kts`나 `libs.versions.toml`을 고쳤다 ➡️ **무조건 `Sync Now` 클릭!** (상단 코끼리 아이콘 `Sync Project with Gradle Files`를 눌러도 똑같습니다.)
+
+### ③ 혼자서 라이브러리·플러그인을 찾고 `libs.versions.toml`에 옮겨 적는 4가지 공식 방법
+1. **Android Developers 공식 Jetpack 사이트 (`developer.android.com/jetpack`):**
+   - 기능별(DB → Room, 설정 → DataStore, 비동기 → Coroutines, 화면 이동 → Navigation 등)로 구글이 추천하는 공식 라이브러리, 사용 예제, 최신 버전(Release Notes)을 한눈에 볼 수 있습니다.
+2. **공식 라이브러리 창고 (Maven 저장소):**
+   - **Google Maven (`maven.google.com`):** `androidx.*`, `com.google.android.material` 등 안드로이드 공식 라이브러리 최신 버전 확인
+   - **Maven Central (`central.sonatype.com`) / Gradle Plugin Portal (`plugins.gradle.org`):** `kotlinx-coroutines`, `ksp`, Retrofit, Coil 등 서드파티 라이브러리 및 플러그인 확인
+3. **공식 문서 한 줄 → `libs.versions.toml` 변환 공식 (콜론 `:` 3조각 법칙):**
+   - 공식 문서에는 보통 `implementation("androidx.room:room-runtime:2.8.5")`처럼 콜론(`:`)으로 이어져 있습니다. 이것을 그대로 3조각(`group` : `name` : `version`)으로 쪼개 넣으면 됩니다!
+     ```toml
+     [versions]
+     room = "2.8.5"
+     [libraries]
+     androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+     ```
+   - `app/build.gradle.kts`에서 꺼내 쓸 때는 **하이픈(`-`)을 점(`.`)으로** 바꾸기만 하면 됩니다: `libs.androidx.room.runtime`
+   - 플러그인(`id("com.google.devtools.ksp") version "2.3.16"`)은 `[plugins]`에 `id`와 `version.ref`로 넣고, `alias(libs.plugins.ksp)`로 불러옵니다.
+4. **Android Studio 내장 검색 & 업그레이드 알림:**
+   - **`File → Project Structure (Ctrl+Alt+Shift+S)` → `Dependencies` / `Suggestions`:** IDE 안에서 직접 라이브러리를 검색하거나, 현재 쓰는 라이브러리의 최신 버전을 바로 확인할 수 있습니다.
 
 ---
 

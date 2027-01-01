@@ -9,10 +9,13 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.IBinder
 import android.widget.Toast
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.pomodoro_timer.R
@@ -25,8 +28,10 @@ import com.example.pomodoro_timer.domain.PomodoroTimerState
 import com.example.pomodoro_timer.domain.TimerStatus
 import com.example.pomodoro_timer.service.PomodoroNotificationHelper
 import com.example.pomodoro_timer.service.PomodoroTimerService
+import com.example.pomodoro_timer.ui.theme.PomodorotimerTheme
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -35,9 +40,12 @@ import kotlinx.coroutines.launch
  * 서비스와 연결(Bind)하여 실시간 타이머 상태를 화면에 표시하고, 버튼 입력을 서비스에 전달합니다.
  */
 class MainActivity : AppCompatActivity() {
-    // ViewBinding: XML의 뷰들(tvRemainingTime, btnStartPause 등)을 안전하게 꺼내 쓰는 도구
+    // ViewBinding: 레거시 XML 경로에서만 지연 초기화합니다.
     private lateinit var binding: ActivityMainBinding
     private lateinit var settingsRepository: SettingsRepository
+
+    // Compose 경로에서 서비스 바인딩 전/후 상태를 반응형으로 보관하는 Flow
+    private val composeTimerState = MutableStateFlow(PomodoroTimerState())
 
     private var timerService: PomodoroTimerService? = null
     private var isBound = false
@@ -76,13 +84,30 @@ class MainActivity : AppCompatActivity() {
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 1. XML화면을 객체로 조립(inflate)하여 화면에 띄웁니다
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
         settingsRepository = SettingsRepository(applicationContext)
 
-        // 2. 버튼 클릭 이벤트 연결
-        setupButtons()
+        // 피처 플래그에 따라 Compose와 레거시 XML 중 정확히 한 경로만 활성화합니다.
+        if (PomodoroFeatureFlags.isComposeMainScreenEnabled()) {
+            setContent {
+                PomodorotimerTheme {
+                    val timerState by composeTimerState.collectAsStateWithLifecycle()
+                    PomodoroMainScreen(
+                        uiState = timerState.toMainUiState(),
+                        onStartPauseClick = ::onStartPauseClicked,
+                        onResetClick = { timerService?.resetTimer() },
+                        onSkipClick = { timerService?.skipPhase() },
+                        onSettingsClick = ::showSettingsDialog,
+                    )
+                }
+            }
+        } else {
+            // 1. XML화면을 객체로 조립(inflate)하여 화면에 띄웁니다
+            binding = ActivityMainBinding.inflate(layoutInflater)
+            setContentView(binding.root)
+
+            // 2. 버튼 클릭 이벤트 연결
+            setupButtons()
+        }
     }
 
     override fun onStart() {
@@ -105,12 +130,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupButtons() {
         binding.btnStartPause.setOnClickListener {
-            val currentStatus = timerService?.timerState?.value?.status
-            if (currentStatus == TimerStatus.RUNNING) {
-                timerService?.pauseTimer()
-            } else {
-                requestPermissionAndStartTimer()
-            }
+            onStartPauseClicked()
         }
 
         binding.btnReset.setOnClickListener {
@@ -123,6 +143,15 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnSettings.setOnClickListener {
             showSettingsDialog()
+        }
+    }
+
+    private fun onStartPauseClicked() {
+        val currentStatus = timerService?.timerState?.value?.status
+        if (currentStatus == TimerStatus.RUNNING) {
+            timerService?.pauseTimer()
+        } else {
+            requestPermissionAndStartTimer()
         }
     }
 
@@ -153,8 +182,12 @@ class MainActivity : AppCompatActivity() {
         stateCollectJob = lifecycleScope.launch {
             // 화면이 사용자에게 보이는(STARTED) 동안만 안전하게 상태를 구독합니다.
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                service.timerState.collect {
-                    state -> updateUi(state)
+                service.timerState.collect { state ->
+                    if (::binding.isInitialized) {
+                        updateUi(state)
+                    } else {
+                        composeTimerState.value = state
+                    }
                 }
             }
         }
